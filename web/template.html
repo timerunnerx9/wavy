@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4fd1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Intonation">
+<title>Intonation Practice</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root { --blue:#1f4fd1; --orange:#f28c28; --bg:#f4f6fb; --card:#fff; --text:#1b1f2a; --muted:#5d6577; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--blue); color:#fff; padding:14px 16px calc(10px); }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; font-size:13px; opacity:.9; }
+  main { padding:12px 12px 40px; max-width:640px; margin:0 auto; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding:4px 0 10px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:0 0 auto; border:2px solid #cfd6e6; background:#fff; border-radius:22px; padding:10px 16px; font-size:16px; font-weight:600; color:var(--text); }
+  .chip.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .card { background:var(--card); border-radius:16px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); margin-bottom:12px; }
+  .tip { color:var(--muted); font-size:15px; margin:0 0 8px; }
+  .sentence { font-size:28px; font-weight:700; line-height:1.3; margin:6px 0 4px; text-align:center; }
+  .counter { text-align:center; color:var(--muted); font-size:14px; margin-bottom:12px; }
+  .row { display:flex; gap:10px; }
+  button { font-size:18px; font-weight:600; border-radius:14px; border:none; padding:16px 12px; min-height:58px; cursor:pointer; }
+  button:disabled { opacity:.45; }
+  .btn-model { flex:1; background:#e6ecfb; color:var(--blue); }
+  .btn-slow { flex:0 0 34%; background:#eef1f7; color:#333; font-size:16px; }
+  .btn-rec { width:100%; margin-top:10px; background:#d93025; color:#fff; font-size:20px; }
+  .btn-rec.recording { background:#8b1e17; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.7; } }
+  .btn-me { flex:1; background:#fdebd8; color:#a3540b; }
+  .btn-nav { flex:1; background:#eef1f7; color:#333; }
+  .status { text-align:center; min-height:22px; margin-top:8px; font-size:15px; color:var(--muted); }
+  h2 { font-size:16px; margin:0 0 6px; color:#333; }
+  canvas { width:100%; display:block; border-radius:10px; background:#fafbfe; }
+  .legend { display:flex; gap:16px; font-size:14px; margin:6px 0 2px; flex-wrap:wrap; }
+  .legend span::before { content:""; display:inline-block; width:22px; height:4px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  .legend .m::before { background:var(--blue); }
+  .legend .u::before { background:var(--orange); }
+  .legend .w::before { background:#9aa3b5; }
+  .fb { font-size:18px; line-height:1.45; }
+  .fb .score { font-size:34px; font-weight:800; }
+  .good { color:#188038; } .ok { color:#b06000; } .bad { color:#c5221f; }
+  .small { font-size:13px; color:var(--muted); }
+  .hidden { display:none; }
+  .meter { height:8px; background:#e6e9f0; border-radius:4px; overflow:hidden; margin-top:8px; }
+  .meter div { height:100%; width:0; background:#34a853; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎵 Intonation Practice</h1>
+  <p>Listen to the model, record yourself, compare the pitch curves.</p>
+</header>
+<main>
+  <div class="chips" id="chips"></div>
+
+  <div class="card">
+    <p class="tip" id="tip"></p>
+    <div class="sentence" id="sentence"></div>
+    <div class="counter" id="counter"></div>
+    <div class="row">
+      <button class="btn-model" id="playModel">▶ Play model</button>
+      <button class="btn-slow" id="playSlow">🐢 Slow</button>
+    </div>
+    <button class="btn-rec" id="recBtn">🎤 Record me</button>
+    <div class="meter"><div id="meterBar"></div></div>
+    <div class="status" id="status">Tap “Play model” first, then record yourself.</div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn-nav" id="prevBtn">‹ Prev</button>
+      <button class="btn-me" id="playMe" disabled>▶ My voice</button>
+      <button class="btn-nav" id="nextBtn">Next ›</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2>Pitch: model vs. you</h2>
+    <div class="legend"><span class="m">Model</span><span class="u">You</span></div>
+    <canvas id="pitchCanvas" height="260"></canvas>
+    <p class="small">Time is stretched so both curves fit the same width. Pitch is shown relative to each voice’s own average, so a high voice and a low voice can be compared by shape.</p>
+    <h2 style="margin-top:14px">Your sound wave</h2>
+    <canvas id="waveCanvas" height="110"></canvas>
+    <h2 style="margin-top:14px">Feedback</h2>
+    <div class="fb" id="feedback"></div>
+  </div>
+
+  <p class="small" style="text-align:center">🔒 Everything runs in your browser. Your recordings never leave your phone.<br>Model voice &amp; curves: neural text-to-speech recordings, pitch measured in advance.</p>
+</main>
+<audio id="modelAudio" playsinline preload="auto"></audio>
+<audio id="myAudio" playsinline></audio>
+
+<script>
+const MODELS = /*__MODELS__*/[];
+
+// ---------- state ----------
+let gi = 0, si = 0;
+let stream = null, recorder = null, chunks = [], recTimer = null, meterRAF = null;
+let myBlobUrl = null, myResult = null;
+
+const $ = id => document.getElementById(id);
+const chips = $("chips");
+MODELS.forEach((g, i) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = g.name;
+  b.onclick = () => { gi = i; si = 0; render(); };
+  chips.appendChild(b);
+});
+
+function current() { return MODELS[gi].items[si]; }
+
+function escapeHtml(s) { return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function renderSentence(t) {
+  return escapeHtml(t).replace(/\b([A-Z]{2,})\b/g, '<span style="color:#d93025;text-decoration:underline">$1</span>');
+}
+
+function render() {
+  [...chips.children].forEach((c, i) => c.classList.toggle("on", i === gi));
+  const g = MODELS[gi], it = current();
+  $("tip").textContent = g.tip;
+  $("sentence").innerHTML = renderSentence(it.text);
+  $("counter").textContent = (si + 1) + " / " + g.items.length;
+  $("resultCard").classList.add("hidden");
+  $("playMe").disabled = true;
+  $("status").textContent = "Tap “Play model” first, then record yourself.";
+  const a = $("modelAudio"); a.src = it.audio; a.load();
+}
+
+// ---------- model playback ----------
+function playModel(rate) {
+  const a = $("modelAudio");
+  a.pause(); a.currentTime = 0;
+  a.playbackRate = rate;
+  try { a.preservesPitch = true; a.webkitPreservesPitch = true; } catch (e) {}
+  a.play().catch(err => { $("status").textContent = "Could not play audio: " + err.message; });
+}
+$("playModel").onclick = () => playModel(1.0);
+$("playSlow").onclick = () => playModel(0.7);
+$("playMe").onclick = () => { const a = $("myAudio"); a.pause(); a.currentTime = 0; a.play().catch(()=>{}); };
+
+$("prevBtn").onclick = () => { const n = MODELS[gi].items.length; si = (si - 1 + n) % n; render(); };
+$("nextBtn").onclick = () => { const n = MODELS[gi].items.length; si = (si + 1) % n; render(); };
+
+// ---------- recording ----------
+async function startRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("status").textContent = "Microphone is not available. Open this page over HTTPS.";
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+  } catch (e) {
+    $("status").textContent = "Microphone permission was denied or unavailable (" + e.name + ").";
+    return;
+  }
+  chunks = [];
+  let opts = {};
+  if (window.MediaRecorder) {
+    for (const t of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) { opts.mimeType = t; break; }
+    }
+    recorder = new MediaRecorder(stream, opts);
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = onRecorded;
+    recorder.start();
+  } else {
+    $("status").textContent = "Recording is not supported in this browser.";
+    return;
+  }
+  $("recBtn").textContent = "⏹ Stop";
+  $("recBtn").classList.add("recording");
+  $("status").textContent = "Recording… say the sentence, then tap Stop.";
+  $("resultCard").classList.add("hidden");
+  startMeter(stream);
+  recTimer = setTimeout(() => stopRecording(), 10000);
+}
+
+function stopRecording() {
+  clearTimeout(recTimer);
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  $("recBtn").textContent = "🎤 Record me";
+  $("recBtn").classList.remove("recording");
+}
+
+$("recBtn").onclick = () => {
+  if (recorder && recorder.state === "recording") stopRecording();
+  else startRecording();
+};
+
+let meterCtx = null;
+function startMeter(s) {
+  try {
+    meterCtx = meterCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const src = meterCtx.createMediaStreamSource(s);
+    const an = meterCtx.createAnalyser(); an.fftSize = 1024;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const tick = () => {
+      if (!recorder || recorder.state !== "recording") { $("meterBar").style.width = "0%"; return; }
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      $("meterBar").style.width = Math.min(100, rms * 400) + "%";
+      meterRAF = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) {}
+}
+
+async function onRecorded() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+  if (myBlobUrl) URL.revokeObjectURL(myBlobUrl);
+  myBlobUrl = URL.createObjectURL(blob);
+  $("myAudio").src = myBlobUrl;
+  $("status").textContent = "Analyzing…";
+  try {
+    const ab = await blob.arrayBuffer();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const audio = await ctx.decodeAudioData(ab.slice(0));
+    let data = audio.getChannelData(0);
+    if (audio.numberOfChannels > 1) {
+      const d2 = audio.getChannelData(1); const m = new Float32Array(data.length);
+      for (let i = 0; i < data.length; i++) m[i] = (data[i] + d2[i]) / 2;
+      data = m;
+    }
+    // resample to 16 kHz for faster, consistent analysis
+    const target = 16000;
+    const mono = resample(data, audio.sampleRate, target);
+    ctx.close && ctx.close();
+    analyzeAndShow(mono, target);
+  } catch (e) {
+    $("status").textContent = "Could not read the recording: " + e.message;
+  }
+}
+
+function resample(x, sr, target) {
+  if (sr === target) return Float32Array.from(x);
+  const ratio = sr / target;
+  const n = Math.floor(x.length / ratio);
+  const out = new Float32Array(n);
+  // simple low-pass by averaging the source window, then linear interpolation
+  const half = Math.max(1, Math.floor(ratio / 2));
+  for (let i = 0; i < n; i++) {
+    const c = i * ratio;
+    const a = Math.max(0, Math.floor(c) - half), b = Math.min(x.length, Math.floor(c) + half + 1);
+    let s = 0; for (let j = a; j < b; j++) s += x[j];
+    out[i] = s / Math.max(1, b - a);
+  }
+  return out;
+}
+
+// ---------- pitch (YIN), mirrors the offline model analysis ----------
+function yinFrame(frame, sr, fmin, fmax, thr) {
+  const W = frame.length;
+  const tauMax = Math.min(Math.floor(sr / fmin), Math.floor(W / 2));
+  const tauMin = Math.max(2, Math.floor(sr / fmax));
+  const d = new Float64Array(tauMax + 1);
+  for (let t = 1; t <= tauMax; t++) {
+    let s = 0;
+    for (let j = 0; j < W - t; j++) { const diff = frame[j] - frame[j + t]; s += diff * diff; }
+    d[t] = s;
+  }
+  const cm = new Float64Array(tauMax + 1); cm[0] = 1;
+  let run = 0;
+  for (let t = 1; t <= tauMax; t++) { run += d[t]; cm[t] = run > 0 ? d[t] * t / run : 1; }
+  let tau = -1;
+  for (let t = tauMin; t < tauMax; t++) {
+    if (cm[t] < thr) { while (t + 1 < tauMax && cm[t + 1] < cm[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) {
+    let best = tauMin;
+    for (let t = tauMin; t < tauMax; t++) if (cm[t] < cm[best]) best = t;
+    tau = best;
+    if (cm[tau] > 0.45) return 0;
+  }
+  let ft = tau;
+  if (tau >= 1 && tau < tauMax) {
+    const a = cm[tau - 1], b = cm[tau], c = cm[tau + 1];
+    const den = a - 2 * b + c;
+    if (den !== 0) ft = tau + 0.5 * (a - c) / den;
+  }
+  return sr / ft;
+}
+
+function trackPitch(x, sr) {
+  const hop = Math.round(sr * 0.01), win = Math.round(sr * 0.04);
+  const f = [], r = [];
+  const frame = new Float64Array(win);
+  for (let s = 0; s + win <= x.length; s += hop) {
+    let mean = 0; for (let j = 0; j < win; j++) mean += x[s + j]; mean /= win;
+    let sq = 0;
+    for (let j = 0; j < win; j++) { frame[j] = x[s + j] - mean; sq += frame[j] * frame[j]; }
+    r.push(Math.sqrt(sq / win));
+    f.push(yinFrame(frame, sr, 65, 500, 0.15));
+  }
+  return { f, r };
+}
+
+function median(arr) {
+  const a = arr.filter(v => v != null && !isNaN(v)).slice().sort((p, q) => p - q);
+  if (!a.length) return NaN;
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+function medianFilter(a, k) {
+  const out = a.slice(), h = Math.floor(k / 2);
+  for (let i = 0; i < a.length; i++) {
+    const w = [];
+    for (let j = Math.max(0, i - h); j <= Math.min(a.length - 1, i + h); j++) if (a[j] != null) w.push(a[j]);
+    out[i] = w.length ? median(w) : null;
+  }
+  return out;
+}
+
+function cleanTrack(f, r) {
+  f = f.map(v => (v > 0 ? v : null));
+  const peak = Math.max(...r, 0);
+  for (let i = 0; i < f.length; i++) if (r[i] < 0.06 * peak) f[i] = null;
+  for (let pass = 0; pass < 3; pass++) {
+    const med = medianFilter(f, 15);
+    for (let i = 0; i < f.length; i++) {
+      if (f[i] == null || med[i] == null) continue;
+      let best = f[i];
+      for (const k of [2, 0.5, 3, 1 / 3]) {
+        if (Math.abs(Math.log2(f[i] * k / med[i])) + 0.25 < Math.abs(Math.log2(best / med[i]))) best = f[i] * k;
+      }
+      f[i] = best;
+    }
+  }
+  let med = medianFilter(f, 5);
+  for (let i = 0; i < f.length; i++) if (f[i] != null && med[i] != null && Math.abs(12 * Math.log2(f[i] / med[i])) > 4) f[i] = null;
+  let i = 0;
+  while (i < f.length) {
+    if (f[i] != null) { let j = i; while (j < f.length && f[j] != null) j++; if (j - i < 4) for (let k = i; k < j; k++) f[k] = null; i = j; }
+    else i++;
+  }
+  return medianFilter(f, 3);
+}
+
+// Build a contour object {st:[semitones|null], env:[..]} trimmed to voiced span
+function contourFromAudio(x, sr) {
+  const { f, r } = trackPitch(x, sr);
+  const fc = cleanTrack(f, r);
+  const idx = []; fc.forEach((v, i) => { if (v != null) idx.push(i); });
+  if (idx.length < 8) return null;
+  const a = idx[0], b = idx[idx.length - 1];
+  const seg = fc.slice(a, b + 1);
+  const med = median(seg);
+  const st = seg.map(v => v == null ? null : 12 * Math.log2(v / med));
+  const hop = Math.round(sr * 0.01), win = Math.round(sr * 0.04);
+  const env = [];
+  for (let i = a; i <= b; i++) {
+    let m = 0; for (let j = i * hop; j < i * hop + win && j < x.length; j++) m = Math.max(m, Math.abs(x[j]));
+    env.push(m);
+  }
+  const emax = Math.max(...env, 1e-9);
+  return { st, env: env.map(v => v / emax), medianHz: med, voicedFrac: idx.length / seg.length, startSample: a * hop, endSample: b * hop + win };
+}
+
+// ---------- comparison ----------
+function fillGaps(st) {
+  const a = st.slice(); const n = a.length;
+  let i = 0;
+  while (i < n) {
+    if (a[i] == null) {
+      let j = i; while (j < n && a[j] == null) j++;
+      const left = i > 0 ? a[i - 1] : null, right = j < n ? a[j] : null;
+      for (let k = i; k < j; k++) {
+        if (left != null && right != null) a[k] = left + (right - left) * (k - i + 1) / (j - i + 1);
+        else a[k] = left != null ? left : right;
+      }
+      i = j;
+    } else i++;
+  }
+  return a;
+}
+function resampleCurve(a, N) {
+  const out = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const p = (a.length - 1) * i / (N - 1);
+    const lo = Math.floor(p), hi = Math.min(a.length - 1, lo + 1), t = p - lo;
+    out[i] = a[lo] * (1 - t) + a[hi] * t;
+  }
+  return out;
+}
+function smooth(a, k) {
+  const out = a.slice(), h = Math.floor(k / 2);
+  for (let i = 0; i < a.length; i++) { let s = 0, c = 0; for (let j = Math.max(0, i - h); j <= Math.min(a.length - 1, i + h); j++) { s += a[j]; c++; } out[i] = s / c; }
+  return out;
+}
+function zscore(a) {
+  const m = a.reduce((s, v) => s + v, 0) / a.length;
+  const sd = Math.sqrt(a.reduce((s, v) => s + (v - m) * (v - m), 0) / a.length) || 1;
+  return a.map(v => (v - m) / sd);
+}
+function corr(a, b) {
+  const n = a.length; let ma = 0, mb = 0;
+  for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
+  let sab = 0, saa = 0, sbb = 0;
+  for (let i = 0; i < n; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
+  return (saa > 0 && sbb > 0) ? sab / Math.sqrt(saa * sbb) : 0;
+}
+// normalized display curve: time 0..1, z-scored pitch
+function normCurve(st) { return zscore(smooth(resampleCurve(fillGaps(st), 100), 5)); }
+
+// ending movement in semitones: compare the last part with the part just before it
+function endingMove(st) {
+  const a = smooth(fillGaps(st), 5); const n = a.length;
+  const at = p => { const i = Math.min(n - 1, Math.max(0, Math.round(p * (n - 1)))); const w = a.slice(Math.max(0, i - 2), Math.min(n, i + 3)); return median(w); };
+  const endLevel = at(0.97);
+  // reference: typical level in the later-middle part of the sentence (55%..80%)
+  const ref = median(a.slice(Math.floor(n * 0.55), Math.max(Math.floor(n * 0.55) + 1, Math.ceil(n * 0.80))));
+  const tail = a.slice(Math.floor(n * 0.75));
+  return { change: endLevel - ref, tailRise: tail[tail.length - 1] - tail[0] };
+}
+function endingLabel(mv) {
+  if (mv.change >= 1.5 || (mv.tailRise >= 2.0 && mv.change > 0)) return "rose";
+  if (mv.change <= -1.2 || mv.tailRise <= -1.5) return "fell";
+  return "stayed level";
+}
+
+function analyzeAndShow(x, sr) {
+  const user = contourFromAudio(x, sr);
+  $("resultCard").classList.remove("hidden");
+  $("playMe").disabled = false;
+  drawWave($("waveCanvas"), x, user);
+  if (!user) {
+    drawPitch($("pitchCanvas"), normCurve(current().contour.st), null);
+    $("feedback").innerHTML = '<span class="bad">I couldn’t hear a clear voice.</span> Try again in a quieter place, hold the phone closer, and speak a little louder.';
+    $("status").textContent = "No clear voice detected.";
+    return;
+  }
+  const model = current().contour;
+  const mc = normCurve(model.st), uc = normCurve(user.st);
+  drawPitch($("pitchCanvas"), mc, uc);
+  const r = corr(mc, uc);
+  const score = Math.round(Math.max(0, r) * 100);
+  const uEnd = endingLabel(endingMove(user.st));
+  const mEnd = endingLabel(endingMove(model.st));
+  const pattern = MODELS[gi].pattern;
+
+  let html = "";
+  const cls = score >= 70 ? "good" : score >= 45 ? "ok" : "bad";
+  html += '<div class="score ' + cls + '">' + score + '<span style="font-size:18px">/100</span></div>';
+  let matchTxt = score >= 70 ? "Your pitch curve is very close to the model." :
+                 score >= 45 ? "Your pitch curve is somewhat similar to the model." :
+                               "Your pitch curve is quite different from the model.";
+  html += "<div>" + matchTxt + "</div>";
+
+  const endWord = e => e === "rose" ? "rose ↗" : e === "fell" ? "fell ↘" : "stayed level →";
+  let endLine = "Your voice <b>" + endWord(uEnd) + "</b> at the end. The model’s voice <b>" + endWord(mEnd) + "</b>.";
+  html += '<div style="margin-top:6px">' + endLine + "</div>";
+  let advice = "";
+  if (uEnd === mEnd) advice = '<span class="good">Good — your ending matches the model.</span>';
+  else if (mEnd === "rose") advice = '<span class="bad">Try to let your voice go UP at the end</span>, like asking a question.';
+  else if (mEnd === "fell") advice = '<span class="bad">Try to let your voice go DOWN at the end</span>, like finishing a statement.';
+  else advice = "Listen again and match how the model finishes.";
+  html += '<div style="margin-top:4px">' + advice + "</div>";
+  if (pattern === "contrast") html += '<div class="small" style="margin-top:6px">For emphasis, the CAPITAL word should be the highest, strongest point of your curve.</div>';
+  if (pattern === "list") html += '<div class="small" style="margin-top:6px">In lists, check that your curve goes up on the earlier items and down on the last one.</div>';
+  $("feedback").innerHTML = html;
+  $("status").textContent = "Done. Listen to “My voice” and compare, or record again.";
+  myResult = { score, r, uEnd, mEnd };
+  window.__lastResult = myResult;
+  $("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---------- drawing ----------
+function prepCanvas(c) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = parseInt(c.getAttribute("height"));
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function drawPitch(c, mc, uc) {
+  const { ctx, w, h } = prepCanvas(c);
+  ctx.clearRect(0, 0, w, h);
+  const padL = 34, padR = 10, padT = 12, padB = 26;
+  const all = mc.concat(uc || []);
+  let lim = Math.max(2, ...all.map(v => Math.abs(v))) * 1.1;
+  const X = t => padL + t * (w - padL - padR);
+  const Y = v => padT + (1 - (v + lim) / (2 * lim)) * (h - padT - padB);
+  // grid
+  ctx.strokeStyle = "#e3e7f0"; ctx.lineWidth = 1;
+  ctx.fillStyle = "#8a92a6"; ctx.font = "12px sans-serif"; ctx.textAlign = "right";
+  for (const g of [-2, -1, 0, 1, 2]) {
+    if (Math.abs(g) > lim) continue;
+    ctx.beginPath(); ctx.moveTo(X(0), Y(g)); ctx.lineTo(X(1), Y(g)); ctx.stroke();
+  }
+  ctx.fillText("high", padL - 4, padT + 10);
+  ctx.fillText("low", padL - 4, h - padB - 2);
+  ctx.textAlign = "center";
+  ctx.fillText("start", X(0) + 12, h - 8);
+  ctx.fillText("end", X(1) - 10, h - 8);
+  const line = (curve, color, width, dash) => {
+    if (!curve) return;
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.beginPath();
+    curve.forEach((v, i) => { const x = X(i / (curve.length - 1)), y = Y(v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  line(mc, "#1f4fd1", 4);
+  line(uc, "#f28c28", 3.5);
+  // arrows at the end showing direction
+}
+
+function drawWave(c, x, user) {
+  const { ctx, w, h } = prepCanvas(c);
+  ctx.clearRect(0, 0, w, h);
+  const mid = h / 2;
+  ctx.strokeStyle = "#d5d9e3"; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
+  // show from a bit before speech to a bit after
+  let a = 0, b = x.length;
+  if (user) { a = Math.max(0, user.startSample - 1600); b = Math.min(x.length, user.endSample + 1600); }
+  const n = b - a;
+  let peak = 1e-6; for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(x[i]));
+  ctx.strokeStyle = "#7b849a"; ctx.lineWidth = 1;
+  for (let px = 0; px < w; px++) {
+    const s = a + Math.floor(px * n / w), e = a + Math.floor((px + 1) * n / w);
+    let mn = 0, mx = 0;
+    for (let i = s; i < e; i++) { if (x[i] < mn) mn = x[i]; if (x[i] > mx) mx = x[i]; }
+    ctx.beginPath(); ctx.moveTo(px + 0.5, mid - (mx / peak) * (mid - 4)); ctx.lineTo(px + 0.5, mid - (mn / peak) * (mid - 4)); ctx.stroke();
+  }
+}
+
+window.addEventListener("resize", () => { if (!$("resultCard").classList.contains("hidden")) { /* redraw on next analysis */ } });
+render();
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
